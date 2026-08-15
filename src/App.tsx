@@ -2,6 +2,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Languages,
   Pause,
   Play,
   RotateCcw,
@@ -17,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   FACE_META,
   FACE_ORDER,
@@ -24,7 +26,6 @@ import {
   cloneState,
   countsFor,
   faceletsToColors,
-  formatMove,
   invertMove,
   parseMoves,
   validateFacelets,
@@ -33,6 +34,7 @@ import {
   type Move,
 } from './cube-state';
 import { CubeVisualizer } from './cube-visualizer';
+import type { AppLanguage } from './language';
 import { SolverClient } from './solver-client';
 
 const Cube = window.Cube;
@@ -57,6 +59,7 @@ function makeScramble(): CubeState {
 }
 
 export function App() {
+  const { i18n, t } = useTranslation();
   const canvasHost = useRef<HTMLDivElement>(null);
   const visualizer = useRef<CubeVisualizer | null>(null);
   const solver = useRef<SolverClient | null>(null);
@@ -80,6 +83,24 @@ export function App() {
     [cubeState],
   );
   const counts = useMemo(() => countsFor(cubeState), [cubeState]);
+
+  const faceName = (face: Face): string => t(`faces.${face}`);
+  const colorName = (face: Face): string => t(`colors.${face}`);
+  const moveName = (move: Move): string => {
+    const suffix = move.endsWith('2')
+      ? t('moves.half')
+      : move.endsWith("'")
+        ? t('moves.counterclockwise')
+        : t('moves.clockwise');
+    return `${t(`moves.${move[0] as Face}`)} ${suffix}`;
+  };
+
+  const translatedValidation = (): string => {
+    if (validation.code === 'count' && validation.face) {
+      return t('validation.count', { face: faceName(validation.face), count: validation.count });
+    }
+    return t(`validation.${validation.code}`);
+  };
 
   useEffect(() => {
     if (!canvasHost.current) return undefined;
@@ -190,7 +211,7 @@ export function App() {
       visualizer.current?.setState(cubeState);
       if (moves.length) void playAll(moves);
     } catch {
-      setSolveError('求解器无法处理此状态，请再次检查颜色。');
+      setSolveError(t('validation.unavailable'));
     } finally {
       setSolving(false);
     }
@@ -205,47 +226,58 @@ export function App() {
   };
 
   const stepLabel = solving
-    ? '正在构建求解表'
+    ? t('status.building')
     : solution.length
-      ? `步骤 ${Math.min(stepIndex + 1, solution.length)} / ${solution.length}`
+      ? t('status.step', { current: Math.min(stepIndex + 1, solution.length), total: solution.length })
       : hasSolved
-        ? '无需转动'
-        : '等待录入';
+        ? t('status.noMoves')
+        : t('status.waiting');
   const moveLabel = solving
-    ? 'SOLVING'
+    ? t('status.solving')
     : stepIndex < solution.length
-      ? formatMove(solution[stepIndex])
+      ? moveName(solution[stepIndex])
       : hasSolved
-        ? '复原完成'
-        : 'READY';
-  const validationMessage = solveError || validation.message;
+        ? t('status.solved')
+        : t('status.ready');
+  const validationMessage = solveError || translatedValidation();
   const validationInvalid = Boolean(solveError) || !validation.valid;
 
   return (
     <main className="workspace">
-      <section className="stage" aria-label="三维魔方">
+      <section className="stage" aria-label={t('stage.aria')}>
         <div className="brand">
           <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-          <div><strong>复原轨迹</strong><span>CUBE SOLVER</span></div>
+          <div><strong>{t('stage.brand')}</strong><span>{t('stage.product')}</span></div>
         </div>
         <div ref={canvasHost} className="canvas-host" />
         <div className="stage-hud" aria-live="polite">
           <span>{stepLabel}</span>
           <strong>{moveLabel}</strong>
         </div>
-        <div className="view-hint">拖动旋转 · 滚轮缩放</div>
+        <div className="view-hint">{t('stage.hint')}</div>
       </section>
 
       <aside className="editor">
         <header className="editor-header">
           <div>
-            <p className="eyebrow">3 × 3 状态录入</p>
-            <h1>还原你的魔方</h1>
+            <p className="eyebrow">{t('editor.eyebrow')}</p>
+            <h1>{t('editor.title')}</h1>
           </div>
+          <label className="language-switcher" title={t('language.label')}>
+            <Languages aria-hidden="true" />
+            <select
+              aria-label={t('language.label')}
+              value={i18n.language}
+              onChange={(event) => void i18n.changeLanguage(event.target.value as AppLanguage)}
+            >
+              <option value="en">{t('language.english')}</option>
+              <option value="zh-CN">{t('language.chinese')}</option>
+            </select>
+          </label>
           <button
             className="icon-button"
-            title="重置"
-            aria-label="重置"
+            title={t('editor.reset')}
+            aria-label={t('editor.reset')}
             onClick={() => commitState(SOLVED_STATE)}
           >
             <RotateCcw />
@@ -254,7 +286,7 @@ export function App() {
 
         <section className="input-section" aria-labelledby="input-title">
           <div className="section-heading">
-            <h2 id="input-title">选择颜色，再点选色块</h2>
+            <h2 id="input-title">{t('editor.instruction')}</h2>
             <div className="count-summary">
               {FACE_ORDER.map((face) => (
                 <span
@@ -268,13 +300,13 @@ export function App() {
             </div>
           </div>
 
-          <div className="palette" aria-label="颜色选择">
+          <div className="palette" aria-label={t('editor.palette')}>
             {FACE_ORDER.map((face) => (
               <button
                 key={face}
                 className={`swatch ${face === selectedColor ? 'selected' : ''}`}
-                title={FACE_META[face].name}
-                aria-label={FACE_META[face].name}
+                title={`${faceName(face)} · ${colorName(face)}`}
+                aria-label={`${faceName(face)} · ${colorName(face)}`}
                 aria-pressed={face === selectedColor}
                 onClick={() => setSelectedColor(face)}
               >
@@ -283,10 +315,10 @@ export function App() {
             ))}
           </div>
 
-          <div className="cube-net" aria-label="魔方六面展开图">
+          <div className="cube-net" aria-label={t('editor.net')}>
             {FACE_ORDER.map((face, faceIndex) => (
               <div key={face} className={`face face-${face.toLowerCase()}`}>
-                <span className="face-label">{face} · {FACE_META[face].name}</span>
+                <span className="face-label">{face} · {faceName(face)}</span>
                 <div className="face-grid">
                   {Array.from({ length: 9 }, (_, index) => {
                     const absoluteIndex = faceIndex * 9 + index;
@@ -297,7 +329,7 @@ export function App() {
                         key={absoluteIndex}
                         className={`sticker ${center ? 'center' : ''}`}
                         disabled={center}
-                        aria-label={`${FACE_META[face].name}第 ${index + 1} 格，${FACE_META[color].color}`}
+                        aria-label={t('editor.sticker', { face: faceName(face), index: index + 1, color: colorName(color) })}
                         style={customProperty('--sticker', FACE_META[color].hex)}
                         onClick={() => handleSticker(absoluteIndex)}
                       />
@@ -315,30 +347,30 @@ export function App() {
 
         <div className="action-row">
           <button className="secondary-button" onClick={() => commitState(makeScramble())}>
-            <Shuffle /><span>随机打乱</span>
+            <Shuffle /><span>{t('actions.scramble')}</span>
           </button>
           <button
             className={`primary-button ${solving ? 'loading' : ''}`}
             disabled={!validation.valid || solving}
             onClick={() => void handleSolve()}
           >
-            <Sparkles /><span>{solving ? '正在计算' : '开始复原'}</span>
+            <Sparkles /><span>{solving ? t('actions.calculating') : t('actions.solve')}</span>
           </button>
         </div>
 
-        <section className="timeline" aria-label="复原播放控制">
+        <section className="timeline" aria-label={t('timeline.aria')}>
           <div className="timeline-top">
             <div>
-              <span className="timeline-label">复原进度</span>
+              <span className="timeline-label">{t('timeline.progress')}</span>
               <strong>{stepIndex} / {solution.length}</strong>
             </div>
-            <label className="speed-control">速度
+            <label className="speed-control">{t('timeline.speed')}
               <input
                 type="range"
                 min="1"
                 max="5"
                 value={speed}
-                aria-label="动画速度"
+                aria-label={t('timeline.animationSpeed')}
                 onChange={(event) => setSpeed(Number(event.target.value))}
               />
             </label>
@@ -350,21 +382,21 @@ export function App() {
                 key={`${move}-${index}`}
                 className={`move-chip ${index < stepIndex ? 'done' : ''} ${index === stepIndex ? 'active' : ''}`}
                 data-step={index}
-                title={formatMove(move)}
+                title={moveName(move)}
                 onClick={(event) => void handleMoveClick(event)}
               >
                 <span>{index + 1}</span>{move}
               </button>
             )) : (
-              <span className="empty-moves">{hasSolved ? '无需转动' : '求解后显示步骤'}</span>
+              <span className="empty-moves">{hasSolved ? t('status.noMoves') : t('timeline.afterSolve')}</span>
             )}
           </div>
 
           <div className="transport">
             <button
               className="icon-button"
-              title="上一步"
-              aria-label="上一步"
+              title={t('timeline.previous')}
+              aria-label={t('timeline.previous')}
               disabled={animating || stepIndex === 0}
               onClick={() => void goBack()}
             >
@@ -372,8 +404,8 @@ export function App() {
             </button>
             <button
               className="play-button"
-              title={playing ? '暂停' : '播放'}
-              aria-label={playing ? '暂停' : '播放'}
+              title={playing ? t('timeline.pause') : t('timeline.play')}
+              aria-label={playing ? t('timeline.pause') : t('timeline.play')}
               disabled={animating || solution.length === 0 || stepIndex >= solution.length}
               onClick={() => playing ? setPlayingState(false) : void playAll()}
             >
@@ -381,8 +413,8 @@ export function App() {
             </button>
             <button
               className="icon-button"
-              title="下一步"
-              aria-label="下一步"
+              title={t('timeline.next')}
+              aria-label={t('timeline.next')}
               disabled={animating || stepIndex >= solution.length}
               onClick={() => void goForward()}
             >

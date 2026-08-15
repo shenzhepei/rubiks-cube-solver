@@ -37,48 +37,48 @@ describe('cube state helpers', () => {
 
 describe('facelet validation', () => {
   it('accepts solved and reachable scrambled states', () => {
-    expect(validateFacelets(SOLVED_STATE, makeCube)).toEqual({ valid: true, message: '魔方已经复原。' });
+    expect(validateFacelets(SOLVED_STATE, makeCube)).toEqual({ valid: true, code: 'solved' });
     const cube = makeCube(SOLVED_STATE.join(''));
     cube.move("R U R' U' F2");
-    expect(validateFacelets(faceletsToColors(cube.asString()), makeCube)).toEqual({ valid: true, message: '状态有效，可以开始求解。' });
+    expect(validateFacelets(faceletsToColors(cube.asString()), makeCube)).toEqual({ valid: true, code: 'valid' });
   });
 
   it('rejects incomplete, malformed, and incorrectly counted input', () => {
     expect(validateFacelets([], makeCube).valid).toBe(false);
     const countedWrong = cloneState();
     countedWrong[0] = 'R';
-    expect(validateFacelets(countedWrong, makeCube).message).toContain('需要 9 块');
+    expect(validateFacelets(countedWrong, makeCube)).toMatchObject({ code: 'count', face: 'U', count: 8 });
     expect(validateFacelets(Array(54).fill('U'), makeCube).valid).toBe(false);
   });
 
   it('rejects changed centers', () => {
     const state = cloneState();
     [state[4], state[13]] = [state[13], state[4]];
-    expect(validateFacelets(state, makeCube).message).toContain('中心块');
+    expect(validateFacelets(state, makeCube).code).toBe('centers');
   });
 
   it('rejects a single flipped edge', () => {
     const state = cloneState();
     [state[7], state[19]] = [state[19], state[7]];
-    expect(validateFacelets(state, makeCube).message).toContain('棱块朝向');
+    expect(validateFacelets(state, makeCube).code).toBe('edge');
   });
 
   it('rejects a single twisted corner', () => {
     const state = cloneState();
     [state[8], state[9], state[20]] = [state[20], state[8], state[9]];
-    expect(validateFacelets(state, makeCube).message).toContain('角块朝向');
+    expect(validateFacelets(state, makeCube).code).toBe('corner');
   });
 
   it('rejects permutation parity mismatches and malformed cube data', () => {
     const parityCube = makeCube(SOLVED_STATE.join(''));
     [parityCube.ep[0], parityCube.ep[1]] = [parityCube.ep[1], parityCube.ep[0]];
-    expect(validateFacelets(faceletsToColors(parityCube.asString()), makeCube).message).toContain('奇偶性');
+    expect(validateFacelets(faceletsToColors(parityCube.asString()), makeCube).code).toBe('parity');
     expect(validateFacelets(SOLVED_STATE, () => { throw new Error('bad data'); }).valid).toBe(false);
   });
 
   it('rejects duplicate cubies', () => {
     const duplicateCube = makeCube(SOLVED_STATE.join(''));
     duplicateCube.cp[1] = duplicateCube.cp[0];
-    expect(validateFacelets(SOLVED_STATE, () => duplicateCube).message).toContain('重复或缺失');
+    expect(validateFacelets(SOLVED_STATE, () => duplicateCube).code).toBe('duplicate');
   });
 });

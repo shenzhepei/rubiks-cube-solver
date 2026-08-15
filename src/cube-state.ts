@@ -24,7 +24,9 @@ export type CubeFactory = (facelets: string) => CubeModel;
 
 export interface ValidationResult {
   valid: boolean;
-  message: string;
+  code: 'incomplete' | 'count' | 'centers' | 'duplicate' | 'corner' | 'edge' | 'parity' | 'solved' | 'valid' | 'illegal';
+  face?: Face;
+  count?: number;
 }
 
 export const FACE_META: Record<Face, { name: string; color: string; hex: string }> = {
@@ -63,7 +65,7 @@ export function validateFacelets(
   cubeFactory: CubeFactory,
 ): ValidationResult {
   if (!Array.isArray(state) || state.length !== 54) {
-    return { valid: false, message: '需要完整录入 54 个色块。' };
+    return { valid: false, code: 'incomplete' };
   }
 
   const counts = countsFor(state);
@@ -71,13 +73,15 @@ export function validateFacelets(
   if (incorrect) {
     return {
       valid: false,
-      message: `${FACE_META[incorrect].name}颜色当前为 ${counts[incorrect]} 块，需要 9 块。`,
+      code: 'count',
+      face: incorrect,
+      count: counts[incorrect],
     };
   }
 
   const centersValid = FACE_ORDER.every((face, index) => state[index * 9 + 4] === face);
   if (!centersValid) {
-    return { valid: false, message: '六个中心块必须与各面的固定颜色一致。' };
+    return { valid: false, code: 'centers' };
   }
 
   try {
@@ -85,23 +89,23 @@ export function validateFacelets(
     const cornerSet = new Set(cube.cp);
     const edgeSet = new Set(cube.ep);
     if (cornerSet.size !== 8 || edgeSet.size !== 12) {
-      return { valid: false, message: '存在重复或缺失的角块、棱块，请检查相邻面的颜色组合。' };
+      return { valid: false, code: 'duplicate' };
     }
     if (cube.co.reduce((sum, value) => sum + value, 0) % 3 !== 0) {
-      return { valid: false, message: '角块朝向不可能，请检查角块的三个颜色。' };
+      return { valid: false, code: 'corner' };
     }
     if (cube.eo.reduce((sum, value) => sum + value, 0) % 2 !== 0) {
-      return { valid: false, message: '棱块朝向不可能，请检查棱块的两个颜色。' };
+      return { valid: false, code: 'edge' };
     }
     if (permutationParity(cube.cp) !== permutationParity(cube.ep)) {
-      return { valid: false, message: '角块与棱块的置换奇偶性不一致，此状态无法由合法转动得到。' };
+      return { valid: false, code: 'parity' };
     }
     return {
       valid: true,
-      message: cube.isSolved() ? '魔方已经复原。' : '状态有效，可以开始求解。',
+      code: cube.isSolved() ? 'solved' : 'valid',
     };
   } catch {
-    return { valid: false, message: '颜色组合无法构成合法的 3×3 魔方。' };
+    return { valid: false, code: 'illegal' };
   }
 }
 

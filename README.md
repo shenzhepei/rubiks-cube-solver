@@ -24,6 +24,7 @@ An interactive React and TypeScript 3×3 Rubik's Cube editor and solver. Enter t
 
 ## Features
 
+- Complete English and Simplified Chinese interface with an English first-visit default and locally persisted choice
 - Six-face 54-sticker editor with fixed center colors and live color counts
 - Physical state validation for cubie uniqueness, orientation, and permutation parity
 - Two-phase solving powered by the established `cubejs` solver in a Web Worker
