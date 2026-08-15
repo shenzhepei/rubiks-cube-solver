@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { FACE_META, FACE_ORDER } from './cube-state.js';
+import { FACE_META, FACE_ORDER, type CubeState, type Face, type Move } from './cube-state';
 
-const MOVE_CONFIG = {
+type Axis = 'x' | 'y' | 'z';
+type VectorTuple = [number, number, number];
+
+const MOVE_CONFIG: Record<Face, { axis: Axis; layer: number; direction: number }> = {
   R: { axis: 'x', layer: 1, direction: -1 },
   L: { axis: 'x', layer: -1, direction: 1 },
   U: { axis: 'y', layer: 1, direction: -1 },
@@ -12,26 +15,40 @@ const MOVE_CONFIG = {
   B: { axis: 'z', layer: -1, direction: 1 },
 };
 
-const STICKER_LAYOUT = {
-  U: (row, col) => ({ coord: [col - 1, 1, row - 1], normal: [0, 1, 0] }),
-  R: (row, col) => ({ coord: [1, 1 - row, 1 - col], normal: [1, 0, 0] }),
-  F: (row, col) => ({ coord: [col - 1, 1 - row, 1], normal: [0, 0, 1] }),
-  D: (row, col) => ({ coord: [col - 1, -1, 1 - row], normal: [0, -1, 0] }),
-  L: (row, col) => ({ coord: [-1, 1 - row, col - 1], normal: [-1, 0, 0] }),
-  B: (row, col) => ({ coord: [1 - col, 1 - row, -1], normal: [0, 0, -1] }),
+const STICKER_LAYOUT: Record<
+  Face,
+  (row: number, column: number) => { coord: VectorTuple; normal: VectorTuple }
+> = {
+  U: (row, column) => ({ coord: [column - 1, 1, row - 1], normal: [0, 1, 0] }),
+  R: (row, column) => ({ coord: [1, 1 - row, 1 - column], normal: [1, 0, 0] }),
+  F: (row, column) => ({ coord: [column - 1, 1 - row, 1], normal: [0, 0, 1] }),
+  D: (row, column) => ({ coord: [column - 1, -1, 1 - row], normal: [0, -1, 0] }),
+  L: (row, column) => ({ coord: [-1, 1 - row, column - 1], normal: [-1, 0, 0] }),
+  B: (row, column) => ({ coord: [1 - column, 1 - row, -1], normal: [0, 0, -1] }),
 };
 
-const easeInOut = (value) => (value < 0.5 ? 2 * value * value : 1 - ((-2 * value + 2) ** 2) / 2);
+const easeInOut = (value: number): number =>
+  value < 0.5 ? 2 * value * value : 1 - (-2 * value + 2) ** 2 / 2;
 
 export class CubeVisualizer {
-  constructor(container) {
-    this.container = container;
-    this.scene = new THREE.Scene();
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly controls: OrbitControls;
+  private readonly pivot = new THREE.Group();
+  private readonly resizeObserver: ResizeObserver;
+  private cubies: THREE.Group[] = [];
+  private frameId = 0;
+
+  constructor(private readonly container: HTMLElement) {
     this.scene.background = new THREE.Color('#111314');
-    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
     this.camera.position.set(7.2, 5.8, 7.8);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true,
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -63,31 +80,23 @@ export class CubeVisualizer {
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -2.25;
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.scene.add(ground, this.pivot);
 
-    this.cubies = [];
-    this.pivot = new THREE.Group();
-    this.scene.add(this.pivot);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.animateFrame = this.animateFrame.bind(this);
-    requestAnimationFrame(this.animateFrame);
+    this.frameId = requestAnimationFrame(this.animateFrame);
   }
 
-  setState(state) {
-    for (const cubie of this.cubies) {
-      cubie.traverse((object) => {
-        if (!object.isMesh) return;
-        object.geometry.dispose();
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        materials.forEach((material) => material.dispose());
-      });
-      this.scene.remove(cubie);
-    }
-    this.cubies = [];
+  setState(state: Readonly<CubeState>): void {
+    this.clearCubies();
 
     const bodyGeometry = new RoundedBoxGeometry(1.18, 1.18, 1.18, 3, 0.1);
-    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#151718', roughness: 0.48, metalness: 0.08 });
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color: '#151718',
+      roughness: 0.48,
+      metalness: 0.08,
+    });
     const stickerGeometry = new RoundedBoxGeometry(0.88, 0.88, 0.045, 3, 0.08);
     const spacing = 1.27;
 
@@ -111,13 +120,19 @@ export class CubeVisualizer {
     FACE_ORDER.forEach((face, faceIndex) => {
       for (let index = 0; index < 9; index += 1) {
         const row = Math.floor(index / 3);
-        const col = index % 3;
-        const { coord, normal } = STICKER_LAYOUT[face](row, col);
-        const cubie = this.cubies.find((item) => item.userData.coord.equals(new THREE.Vector3(...coord)));
+        const column = index % 3;
+        const { coord, normal } = STICKER_LAYOUT[face](row, column);
+        const target = new THREE.Vector3(...coord);
+        const cubie = this.cubies.find((item) =>
+          (item.userData.coord as THREE.Vector3).equals(target),
+        );
+        if (!cubie) continue;
+
+        const stickerColor = state[faceIndex * 9 + index];
         const sticker = new THREE.Mesh(
           stickerGeometry,
           new THREE.MeshStandardMaterial({
-            color: FACE_META[state[faceIndex * 9 + index]].hex,
+            color: FACE_META[stickerColor].hex,
             roughness: 0.38,
             metalness: 0.03,
           }),
@@ -131,20 +146,21 @@ export class CubeVisualizer {
     });
   }
 
-  async turn(move, duration = 420) {
-    const config = MOVE_CONFIG[move[0]];
-    if (!config) return;
+  async turn(move: Move, duration = 420): Promise<void> {
+    const config = MOVE_CONFIG[move[0] as Face];
     const amount = move.endsWith('2') ? 2 : 1;
     const inverse = move.endsWith("'") ? -1 : 1;
     const angle = config.direction * inverse * amount * (Math.PI / 2);
-    const selected = this.cubies.filter((cubie) => Math.round(cubie.userData.coord[config.axis]) === config.layer);
+    const selected = this.cubies.filter((cubie) =>
+      Math.round((cubie.userData.coord as THREE.Vector3)[config.axis]) === config.layer,
+    );
 
     this.pivot.rotation.set(0, 0, 0);
     selected.forEach((cubie) => this.pivot.attach(cubie));
     const startedAt = performance.now();
 
-    await new Promise((resolve) => {
-      const step = (now) => {
+    await new Promise<void>((resolve) => {
+      const step = (now: number): void => {
         const progress = Math.min((now - startedAt) / duration, 1);
         this.pivot.rotation[config.axis] = angle * easeInOut(progress);
         if (progress < 1) requestAnimationFrame(step);
@@ -155,21 +171,52 @@ export class CubeVisualizer {
 
     this.pivot.updateMatrixWorld(true);
     selected.forEach((cubie) => {
-      const coord = cubie.userData.coord.clone();
-      const rotation = new THREE.Matrix4().makeRotationAxis(
-        new THREE.Vector3(config.axis === 'x' ? 1 : 0, config.axis === 'y' ? 1 : 0, config.axis === 'z' ? 1 : 0),
-        angle,
+      const coord = (cubie.userData.coord as THREE.Vector3).clone();
+      const axis = new THREE.Vector3(
+        config.axis === 'x' ? 1 : 0,
+        config.axis === 'y' ? 1 : 0,
+        config.axis === 'z' ? 1 : 0,
       );
-      coord.applyMatrix4(rotation);
+      coord.applyMatrix4(new THREE.Matrix4().makeRotationAxis(axis, angle));
       coord.set(Math.round(coord.x), Math.round(coord.y), Math.round(coord.z));
-      cubie.userData.coord.copy(coord);
+      (cubie.userData.coord as THREE.Vector3).copy(coord);
       this.scene.attach(cubie);
-      cubie.position.set(Math.round(cubie.position.x * 1000) / 1000, Math.round(cubie.position.y * 1000) / 1000, Math.round(cubie.position.z * 1000) / 1000);
+      cubie.position.set(
+        Math.round(cubie.position.x * 1000) / 1000,
+        Math.round(cubie.position.y * 1000) / 1000,
+        Math.round(cubie.position.z * 1000) / 1000,
+      );
     });
     this.pivot.rotation.set(0, 0, 0);
   }
 
-  resize() {
+  dispose(): void {
+    cancelAnimationFrame(this.frameId);
+    this.resizeObserver.disconnect();
+    this.controls.dispose();
+    this.clearCubies();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  private clearCubies(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    for (const cubie of this.cubies) {
+      cubie.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        geometries.add(object.geometry);
+        const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+        objectMaterials.forEach((material) => materials.add(material));
+      });
+      this.scene.remove(cubie);
+    }
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    this.cubies = [];
+  }
+
+  private resize(): void {
     const { clientWidth, clientHeight } = this.container;
     if (!clientWidth || !clientHeight) return;
     this.camera.aspect = clientWidth / clientHeight;
@@ -177,9 +224,9 @@ export class CubeVisualizer {
     this.renderer.setSize(clientWidth, clientHeight, false);
   }
 
-  animateFrame() {
+  private animateFrame(): void {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
-    requestAnimationFrame(this.animateFrame);
+    this.frameId = requestAnimationFrame(this.animateFrame);
   }
 }

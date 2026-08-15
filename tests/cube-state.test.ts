@@ -10,9 +10,10 @@ import {
   invertMove,
   parseMoves,
   validateFacelets,
-} from '../src/cube-state.js';
+} from '../src/cube-state';
+import type { CubeFactory } from '../src/cube-state';
 
-const makeCube = (facelets) => Cube.fromString(facelets);
+const makeCube: CubeFactory = (facelets) => Cube.fromString(facelets);
 
 describe('cube state helpers', () => {
   it('creates independent solved states and color counts', () => {
@@ -39,7 +40,7 @@ describe('facelet validation', () => {
     expect(validateFacelets(SOLVED_STATE, makeCube)).toEqual({ valid: true, message: '魔方已经复原。' });
     const cube = makeCube(SOLVED_STATE.join(''));
     cube.move("R U R' U' F2");
-    expect(validateFacelets([...cube.asString()], makeCube)).toEqual({ valid: true, message: '状态有效，可以开始求解。' });
+    expect(validateFacelets(faceletsToColors(cube.asString()), makeCube)).toEqual({ valid: true, message: '状态有效，可以开始求解。' });
   });
 
   it('rejects incomplete, malformed, and incorrectly counted input', () => {
@@ -71,7 +72,7 @@ describe('facelet validation', () => {
   it('rejects permutation parity mismatches and malformed cube data', () => {
     const parityCube = makeCube(SOLVED_STATE.join(''));
     [parityCube.ep[0], parityCube.ep[1]] = [parityCube.ep[1], parityCube.ep[0]];
-    expect(validateFacelets([...parityCube.asString()], makeCube).message).toContain('奇偶性');
+    expect(validateFacelets(faceletsToColors(parityCube.asString()), makeCube).message).toContain('奇偶性');
     expect(validateFacelets(SOLVED_STATE, () => { throw new Error('bad data'); }).valid).toBe(false);
   });
 
