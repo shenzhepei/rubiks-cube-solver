@@ -11,6 +11,7 @@
 [![Three.js 0.185.1](https://img.shields.io/badge/Three.js-0.185.1-000000?style=flat-square&logo=threedotjs&logoColor=white)](https://threejs.org)
 [![Vite 8.2.1](https://img.shields.io/badge/Vite-8.2.1-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev)
 [![TypeScript 7.0.2](https://img.shields.io/badge/TypeScript-7.0.2-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Sass 1.102.0](https://img.shields.io/badge/Sass-1.102.0-CC6699?style=flat-square&logo=sass&logoColor=white)](https://sass-lang.com)
 [![Test Coverage](https://img.shields.io/codecov/c/github/shenzhepei/rubiks-cube-solver?style=flat-square&logo=codecov)](https://codecov.io/gh/shenzhepei/rubiks-cube-solver)
 [![License](https://img.shields.io/github/license/shenzhepei/rubiks-cube-solver?style=flat-square)](https://github.com/shenzhepei/rubiks-cube-solver/blob/HEAD/LICENSE)
 [![Sponsor](https://img.shields.io/github/sponsors/shenzhepei?style=flat-square&logo=githubsponsors&label=Sponsor)](https://github.com/sponsors/shenzhepei)
